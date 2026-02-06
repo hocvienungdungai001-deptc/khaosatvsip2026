@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VDC Survey Pro v1.6 - VSIP 2026</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.1.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.1.0/firebase-database-compat.js"></script>
+    <style>
+        .checklist-item input:checked + span { text-decoration: line-through; color: #9ca3af; }
+        @media (min-width: 1024px) { .mobile-only { display: none; } .desktop-only { display: block; } }
+        @media (max-width: 1023px) { .mobile-only { display: block; } .desktop-only { display: none; } }
+        .tab-active { border-bottom: 3px solid #1d4ed8; color: #1d4ed8; font-weight: bold; }
+    </style>
+</head>
+<body class="bg-slate-100 min-h-screen">
+
+    <div class="desktop-only p-8">
+        <div class="max-w-7xl mx-auto">
+            <header class="flex justify-between items-center mb-8 bg-white p-6 rounded-2xl shadow-sm border-l-8 border-blue-700">
+                <div>
+                    <h1 class="text-2xl font-bold text-slate-800">VDC Project Dashboard</h1>
+                    <p class="text-slate-500 italic">Dự án: Bộ câu hỏi ATĐ VSIP - NĐ 62/2025</p>
+                </div>
+                <div class="flex space-x-3">
+                    <a href="https://drive.google.com/drive/folders/1SJScaKnpDFVjqF31LhnzjBgHvWIqGOnS" target="_blank" class="bg-blue-50 text-blue-700 px-4 py-2 rounded-lg text-sm font-bold">FOLDER DRIVE</a>
+                </div>
+            </header>
+            
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                <div class="bg-white p-6 rounded-xl shadow-sm border-b-4 border-blue-600">
+                    <p class="text-xs font-bold text-slate-400 uppercase">Tổng số bản ghi</p>
+                    <h2 class="text-4xl font-black text-slate-800" id="pc-total-records">0</h2>
+                </div>
+                <div id="sync-indicator" class="bg-white p-6 rounded-xl shadow-sm border-b-4 border-green-500">
+                    <p class="text-xs font-bold text-slate-400 uppercase">Trạng thái Firebase</p>
+                    <h2 class="text-xl font-bold text-green-600 mt-2">ĐÃ KẾT NỐI</h2>
+                </div>
+                <div class="bg-white p-6 rounded-xl shadow-sm border-b-4 border-orange-500">
+                    <p class="text-xs font-bold text-slate-400 uppercase">Hạng mục khảo sát</p>
+                    <h2 class="text-xl font-bold text-slate-800 mt-2">6/9 Nhóm chính</h2>
+                </div>
+            </div>
+
+            <div class="bg-white p-6 rounded-xl shadow-sm">
+                <h3 class="font-bold mb-4">Chi tiết khảo sát theo vị trí [cite: 9-18]</h3>
+                <div id="pc-table-container" class="space-y-2"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="mobile-only">
+        <div class="sticky top-0 z-10 bg-blue-700 text-white p-4 flex justify-between items-center shadow-lg">
+            <h1 class="font-bold uppercase tracking-tight">VDC Survey v1.6</h1>
+            <span id="networkStatus" class="text-[9px] font-bold bg-green-500 px-2 py-0.5 rounded">ONLINE</span>
+        </div>
+
+        <div class="flex bg-white border-b sticky top-[56px] z-10 shadow-sm">
+            <button onclick="switchTab('survey')" id="tab-survey" class="flex-1 py-3 text-xs tab-active">KHẢO SÁT MỚI</button>
+            <button onclick="switchTab('history')" id="tab-history" class="flex-1 py-3 text-xs text-slate-500 uppercase">Lịch sử (Chống trùng)</button>
+        </div>
+
+        <div id="survey-section" class="p-4 space-y-4">
+            <form id="surveyForm" class="bg-white rounded-2xl shadow-sm p-5 space-y-4">
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-400 uppercase">Phạm vi khảo sát[cite: 8]:</label>
+                    <select id="category" onchange="updateChecklist()" class="w-full mt-1 p-3 border rounded-xl bg-slate-50 text-sm font-bold">
+                        <option value="a">Trạm 110/22kV (M&E) [cite: 9]</option>
+                        <option value="b">Trạm 22/0.4kV (M&E) [cite: 10]</option>
+                        <option value="d">SCADA & OCC [cite: 12]</option>
+                        <option value="f">Xử lý nước thải (W&S) [cite: 15]</option>
+                        <option value="h">PCCC & Nhà xưởng [cite: 17]</option>
+                        <option value="i">Thi công hạ tầng (CON) [cite: 18]</option>
+                    </select>
+                </div>
+
+                <div class="bg-blue-50 p-4 rounded-xl">
+                    <p class="text-[10px] font-bold text-blue-600 uppercase mb-2">Checklist bắt buộc:</p>
+                    <div id="checklist-container" class="space-y-2 text-xs text-slate-700"></div>
+                </div>
+
+                <textarea id="notes" class="w-full p-3 border rounded-xl bg-slate-50 h-28 text-sm focus:ring-2 focus:ring-blue-500 outline-none" placeholder="Mô tả tình huống thực tế..."></textarea>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <label class="flex flex-col items-center p-3 border-2 border-dashed border-blue-200 rounded-xl bg-blue-50 cursor-pointer">
+                        <svg class="w-5 h-5 text-blue-600 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/><path d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                        <span class="text-[9px] font-bold text-blue-700 uppercase">Chụp Camera</span>
+                        <input type="file" id="camInput" accept="image/*" capture="environment" class="hidden" onchange="previewFile(this)">
+                    </label>
+                    <label class="flex flex-col items-center p-3 border-2 border-dashed border-slate-200 rounded-xl bg-slate-50 cursor-pointer">
+                        <svg class="w-5 h-5 text-slate-600 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                        <span class="text-[9px] font-bold text-slate-700 uppercase">Chọn Album</span>
+                        <input type="file" id="libInput" accept="image/*" class="hidden" onchange="previewFile(this)">
+                    </label>
+                </div>
+                <p id="fileStatus" class="text-center text-[10px] text-blue-600 font-bold italic"></p>
+
+                <button type="button" onclick="handleSave()" id="saveBtn" class="w-full bg-blue-700 text-white font-bold py-4 rounded-xl shadow-lg active:bg-blue-800 transition">LƯU DỮ LIỆU KHẢO SÁT</button>
+            </form>
+        </div>
+
+        <div id="history-section" class="hidden p-4 space-y-3">
+            <div id="history-list"></div>
+        </div>
+    </div>
+
+    <script>
+        // 1. Firebase Config
+        const firebaseConfig = {
+            apiKey: "AIzaSyCo__FW9CAuIxGi0ICgpamfZG15SM4CLqA",
+            authDomain: "khaosatvsip2026.firebaseapp.com",
+            projectId: "khaosatvsip2026",
+            storageBucket: "khaosatvsip2026.firebasestorage.app",
+            messagingSenderId: "116997002660",
+            appId: "1:116997002660:web:99c57156a86135ecf11d31",
+            measurementId: "G-6YKYJNCX9N"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        // 2. Checklist Data [cite: 9-18]
+        const checklists = {
+            a: ["K/tra nối đất trạm 110kV", "Rò rỉ dầu máy biến áp", "Tủ MK/Control"],
+            b: ["Tủ 22kV liên động", "Tiếp địa vỏ thiết bị", "Biển cảnh báo"],
+            d: ["Hệ thống UPS/Nguồn", "Phòng server SCADA", "Kết nối RTU"],
+            f: ["Tủ điện xử lý nước", "Tiếp địa bơm động lực", "BHLĐ chuyên dụng"],
+            h: ["Nguồn bơm PCCC", "Cảm biến báo cháy", "Đèn thoát hiểm"],
+            i: ["Tủ điện tạm thi công", "Tiếp địa công trình", "Rào chắn an toàn"]
+        };
+
+        let currentFile = null;
+
+        function updateChecklist() {
+            const cat = document.getElementById('category').value;
+            document.getElementById('checklist-container').innerHTML = checklists[cat].map(item => `
+                <label class="flex items-center space-x-3 checklist-item">
+                    <input type="checkbox" class="w-4 h-4 rounded border-slate-300">
+                    <span>${item}</span>
+                </label>
+            `).join('');
+        }
+
+        function switchTab(tab) {
+            document.getElementById('survey-section').classList.toggle('hidden', tab !== 'survey');
+            document.getElementById('history-section').classList.toggle('hidden', tab !== 'history');
+            document.getElementById('tab-survey').className = tab === 'survey' ? 'flex-1 py-3 text-xs tab-active' : 'flex-1 py-3 text-xs text-slate-500';
+            document.getElementById('tab-history').className = tab === 'history' ? 'flex-1 py-3 text-xs tab-active' : 'flex-1 py-3 text-xs text-slate-500';
+            if(tab === 'history') fetchHistory();
+        }
+
+        function previewFile(input) {
+            if (input.files[0]) {
+                currentFile = input.files[0];
+                document.getElementById('fileStatus').innerText = "📎 Đã đính kèm: " + currentFile.name;
+            }
+        }
+
+        async function handleSave() {
+            const btn = document.getElementById('saveBtn');
+            const catSelect = document.getElementById('category');
+            const notes = document.getElementById('notes').value;
+
+            if (!notes && !currentFile) return alert("Vui lòng nhập ghi chú hoặc ảnh!");
+
+            btn.disabled = true; btn.innerText = "ĐANG ĐỒNG BỘ...";
+
+            const saveData = (base64 = null) => {
+                const newData = {
+                    id: Date.now(),
+                    category: catSelect.options[catSelect.selectedIndex].text,
+                    notes: notes,
+                    timestamp: new Date().toLocaleString('vi-VN'),
+                    filename: currentFile ? currentFile.name : null,
+                    imageData: base64
+                };
+
+                // Lưu vào Firebase
+                db.ref('surveys/' + newData.id).set(newData)
+                .then(() => {
+                    alert("Lưu dữ liệu thành công!");
+                    document.getElementById('surveyForm').reset();
+                    document.getElementById('fileStatus').innerText = "";
+                    currentFile = null;
+                    updateChecklist();
+                })
+                .catch(e => alert("Lỗi: " + e.message))
+                .finally(() => {
+                    btn.disabled = false; btn.innerText = "LƯU DỮ LIỆU KHẢO SÁT";
+                });
+            };
+
+            if (currentFile) {
+                const reader = new FileReader();
+                reader.onload = (e) => saveData(e.target.result.split(',')[1]);
+                reader.readAsDataURL(currentFile);
+            } else saveData();
+        }
+
+        function fetchHistory() {
+            db.ref('surveys').on('value', (snapshot) => {
+                const data = snapshot.val();
+                const container = document.getElementById('history-list');
+                if (!data) {
+                    container.innerHTML = `<p class="text-center text-slate-400 mt-20">Chưa có dữ liệu.</p>`;
+                    return;
+                }
+                const items = Object.values(data).reverse();
+                container.innerHTML = items.map(i => `
+                    <div class="bg-white p-4 rounded-xl shadow-sm mb-3 border-l-4 border-blue-600">
+                        <div class="flex justify-between text-[9px] font-bold text-slate-400 mb-1 uppercase">
+                            <span>${i.category}</span>
+                            <span>${i.timestamp}</span>
+                        </div>
+                        <p class="text-xs text-slate-700 font-medium">${i.notes || '---'}</p>
+                        ${i.imageData ? '<div class="mt-2 text-[9px] text-green-600 font-bold">✓ Đã chụp ảnh</div>' : ''}
+                    </div>
+                `).join('');
+                
+                // Cập nhật PC Dashboard
+                document.getElementById('pc-total-records').innerText = items.length;
+                renderPCTable(items);
+            });
+        }
+
+        function renderPCTable(items) {
+            const container = document.getElementById('pc-table-container');
+            const summary = {};
+            Object.keys(checklists).forEach(key => {
+                const name = document.querySelector(`#category option[value="${key}"]`).text;
+                summary[name] = items.filter(i => i.category === name).length;
+            });
+
+            container.innerHTML = Object.entries(summary).map(([name, count]) => `
+                <div class="flex justify-between items-center p-3 bg-slate-50 rounded-lg">
+                    <span class="text-sm font-semibold text-slate-700">${name}</span>
+                    <span class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-xs font-bold">${count} Bản ghi</span>
+                </div>
+            `).join('');
+        }
+
+        // Theo dõi mạng
+        window.addEventListener('online', () => document.getElementById('networkStatus').innerText = "ONLINE");
+        window.addEventListener('offline', () => document.getElementById('networkStatus').innerText = "OFFLINE");
+
+        // Khởi tạo
+        updateChecklist();
+        fetchHistory();
+    </script>
+</body>
+</html>
